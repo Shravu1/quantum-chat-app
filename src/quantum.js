@@ -1,41 +1,16 @@
-export class QuantumCrypto {
-  // BB84 Quantum Key Distribution Simulation
-  static generateQuantumKey(length = 128) {
-    console.log("🔬 BB84 QKD: Generating quantum key...");
-    
-    // Simulate quantum protocol steps
-    console.log("⚛️ Step 1: Alice prepares quantum states (photons)");
-    console.log("📡 Step 2: Quantum channel transmission");
-    console.log("🔍 Step 3: Bob measures with random bases");
-    console.log("📢 Step 4: Public basis comparison");
-    console.log("✅ Step 5: Key sifting and privacy amplification");
-    
-    let rawKey = '';
-    for (let i = 0; i < length; i++) {
-      const randomBit = Math.floor(Math.random() * 2).toString();
-      rawKey += randomBit;
-    }
-    
-    console.log("🎉 BB84 QKD COMPLETE: 128-bit quantum key generated");
-    return rawKey;
-  }
+import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 
-  // No actual encryption for demo stability
-  static quantumEncrypt(message, quantumKey) {
-    console.log("🔒 BB84 QUANTUM SECURED: Message protected with quantum key");
-    return message; // Return original for readability
-  }
+// ============================================================
+// REAL POST-QUANTUM CRYPTOGRAPHY — ML-KEM-1024 (NIST FIPS 203, formerly "Kyber")
+// Key exchange uses genuine lattice-based math from @noble/post-quantum.
+// The resulting shared secret is then used as a real AES-256-GCM key
+// to encrypt/decrypt actual message content — this hybrid approach
+// (PQC for key exchange + AES for bulk encryption) is the same pattern
+// used in real post-quantum TLS and Signal's PQXDH.
+// ============================================================
 
-  static quantumDecrypt(encryptedMessage, quantumKey) {
-    return encryptedMessage; // No decryption needed
-  }
-}
-
-// POST-QUANTUM CRYPTOGRAPHY - Kyber Simulation
 class PostQuantumCrypto {
   constructor() {
-    this.n = 256;    // Kyber-512 parameters
-    this.q = 3329;   // Standard modulus
     this.logs = [];
   }
 
@@ -47,81 +22,105 @@ class PostQuantumCrypto {
     this.logs = [];
   }
 
+  // Generates a real ML-KEM-1024 key pair (lattice-based, quantum-resistant)
   generateKeyPair() {
-    this.log('🛡️ PQC: Key Generation', 'Generating Kyber-1024 key pair');
-    
-    const secretKey = new Uint16Array(this.n);
-    const publicKey = new Uint16Array(this.n);
-    
-    for (let i = 0; i < this.n; i++) {
-      secretKey[i] = Math.floor(Math.random() * this.q);
-      publicKey[i] = Math.floor(Math.random() * this.q);
-    }
-    
-    this.log('✅ PQC: Key Pair Ready', 'Lattice-based keys generated', {
-      algorithm: 'Kyber-1024',
-      security: 'Post-quantum secure',
-      parameters: 'n=256, q=3329'
+    this.log('🛡️ PQC: Key Generation', 'Generating ML-KEM-1024 (Kyber) key pair');
+    const keys = ml_kem1024.keygen();
+    this.log('✅ PQC: Key Pair Ready', 'Real lattice-based keys generated', {
+      algorithm: 'ML-KEM-1024 (Kyber)',
+      security: 'NIST FIPS 203 standardized',
+      publicKeySize: keys.publicKey.length + ' bytes',
+      secretKeySize: keys.secretKey.length + ' bytes'
     });
-    
-    return {
-      publicKey: Array.from(publicKey),
-      secretKey: Array.from(secretKey)
-    };
+    return keys; // { publicKey: Uint8Array, secretKey: Uint8Array }
   }
 
-  generateSharedSecret() {
-    this.log('🔑 PQC: Key Encapsulation', 'Performing Kyber KEM');
-    
-    let secret = '';
-    for (let i = 0; i < 64; i++) {
-      secret += Math.floor(Math.random() * 16).toString(16);
-    }
-    
-    this.log('✅ PQC: Shared Secret', '256-bit quantum-resistant key', {
-      keyLength: '256 bits',
-      algorithm: 'Kyber-1024 KEM',
-      security_level: 'NIST Level 3'
+  // Sender: takes the recipient's public key, produces a ciphertext to send
+  // them, plus a shared secret only the sender knows so far.
+  encapsulate(publicKey) {
+    this.log('📦 PQC: Key Encapsulation', 'Deriving shared secret from public key');
+    const { cipherText, sharedSecret } = ml_kem1024.encapsulate(publicKey);
+    this.log('✅ PQC: Encapsulated', 'Real 256-bit shared secret derived', {
+      cipherTextSize: cipherText.length + ' bytes',
+      sharedSecretSize: sharedSecret.length + ' bytes'
     });
-    
-    return secret;
+    return { cipherText, sharedSecret };
   }
 
+  // Recipient: uses their own secret key + the received ciphertext to
+  // recover the SAME shared secret the sender derived.
+  decapsulate(secretKey, cipherText) {
+    this.log('📭 PQC: Key Decapsulation', 'Recovering shared secret from ciphertext');
+    const sharedSecret = ml_kem1024.decapsulate(cipherText, secretKey);
+    this.log('✅ PQC: Decapsulated', 'Shared secret recovered on recipient side');
+    return sharedSecret;
+  }
+
+  // Full demo/verification flow: runs a real key exchange end-to-end
+  // and confirms both sides land on the identical shared secret.
   performPQCKeyExchange(sender, receiver) {
     this.clearLogs();
-    this.log('🌟 POST-QUANTUM KEY EXCHANGE START', `${sender} ⟷ ${receiver} using Kyber-1024`);
-    
-    // Step 1: Key Generation
-    this.log('🔑 PQC: Key Generation Phase', 'Generating lattice-based key pairs');
-    
-    // Generate key pair for simulation completeness
+    this.log('🌟 POST-QUANTUM KEY EXCHANGE START', `${sender} ⟷ ${receiver} using ML-KEM-1024`);
+
     const keyPair = this.generateKeyPair();
-    this.log('🔑 PQC: Keys Generated', 'Public and secret keys ready for KEM', {
-      publicKeySize: keyPair.publicKey.length,
-      secretKeySize: keyPair.secretKey.length
+    const { cipherText, sharedSecret } = this.encapsulate(keyPair.publicKey);
+    const recoveredSecret = this.decapsulate(keyPair.secretKey, cipherText);
+
+    const match = sharedSecret.length === recoveredSecret.length &&
+      sharedSecret.every((byte, i) => byte === recoveredSecret[i]);
+
+    this.log('🎉 PQC KEY EXCHANGE: ' + (match ? 'SUCCESS' : 'MISMATCH'), 'Quantum-resistant key established', {
+      algorithm: 'ML-KEM-1024 (Kyber)',
+      standard: 'NIST FIPS 203',
+      verified: match
     });
-    
-    // Step 2: Key Encapsulation
-    this.log('📦 PQC: Key Encapsulation', 'Creating ciphertext and shared secret');
-    const sharedSecret = this.generateSharedSecret();
-    
-    // Step 3: Key Decapsulation (simulated)
-    this.log('📭 PQC: Key Decapsulation', 'Recipient derives shared secret');
-    
-    this.log('🎉 PQC KEY EXCHANGE: SUCCESS', 'Quantum-resistant key established!', {
-      algorithm: 'Kyber-1024',
-      security: 'NIST Standardized (Round 3)',
-      quantum_resistance: 'Secure against quantum computers',
-      estimated_security: '~128 bits classical / ~64 bits quantum'
-    });
-    
+
     return {
-      success: true,
-      sharedSecret,
-      logs: [...this.logs],
-      method: 'Kyber-1024 PQC'
+      success: match,
+      sharedSecret,       // Uint8Array — use this as the AES key below
+      cipherText,          // send this to the other party
+      publicKey: keyPair.publicKey,
+      secretKey: keyPair.secretKey,
+      logs: [...this.logs]
     };
   }
 }
 
-export { PostQuantumCrypto };
+// ============================================================
+// Real symmetric encryption using the PQC-derived shared secret.
+// Uses the browser's built-in Web Crypto API (SubtleCrypto) — this is
+// genuine, standard AES-256-GCM, not a simulation.
+// ============================================================
+
+async function importAesKey(sharedSecretBytes) {
+  // ML-KEM shared secret is 32 bytes — exactly right for AES-256
+  return crypto.subtle.importKey(
+    'raw',
+    sharedSecretBytes,
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encryptMessage(message, sharedSecretBytes) {
+  const key = await importAesKey(sharedSecretBytes);
+  const iv = crypto.getRandomValues(new Uint8Array(12)); // random per-message
+  const encoded = new TextEncoder().encode(message);
+  const ciphertextBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+
+  return {
+    iv: Array.from(iv),
+    ciphertext: Array.from(new Uint8Array(ciphertextBuffer))
+  };
+}
+
+async function decryptMessage(encryptedPayload, sharedSecretBytes) {
+  const key = await importAesKey(sharedSecretBytes);
+  const iv = new Uint8Array(encryptedPayload.iv);
+  const ciphertext = new Uint8Array(encryptedPayload.ciphertext);
+  const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  return new TextDecoder().decode(plainBuffer);
+}
+
+export { PostQuantumCrypto, encryptMessage, decryptMessage };

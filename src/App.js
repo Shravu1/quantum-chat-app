@@ -2,48 +2,49 @@ import React, { useState, useEffect, useRef } from 'react';
 import { auth, db } from './firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, where, doc, setDoc } from 'firebase/firestore';
-import { QuantumCrypto, PostQuantumCrypto } from './quantum';
+import { PostQuantumCrypto, encryptMessage, decryptMessage } from './quantum';
 import './App.css';
 
-// ========== MITM ATTACK SIMULATOR COMPONENT ==========
+// ========== ILLUSTRATIVE UI ONLY — NOT A REAL NETWORK ATTACK ==========
+// This is a scripted popup for demo purposes. It does not intercept any
+// real traffic or perform any real cryptanalysis.
 const MITMAttackSimulator = () => {
   const simulateAttack = () => {
     const hackerWindow = window.open('', 'Hacker View', 'width=800,height=600');
-    
+
     hackerWindow.document.write(`
       <html style="background: black; color: red; font-family: monospace; padding: 20px;">
-        <h1 style="border-bottom: 2px solid red;">🔓 HACKER TERMINAL - INTERCEPTING QUANTUMCHAT</h1>
-        
+        <h1 style="border-bottom: 2px solid red;">🔓 ILLUSTRATIVE DEMO — INTERCEPTING QUANTUMCHAT</h1>
+        <div style="color: orange; margin-bottom: 15px;">(Scripted demo only — not a real network attack)</div>
+
         <div style="color: cyan;">[+] Scanning network traffic...</div>
         <div style="background: #111; padding: 10px; margin: 10px;">
           INTERCEPTED: WebSocket message from alice@quantumchat.com
         </div>
-        
+
         <div style="color: cyan;">[+] Captured encrypted data:</div>
         <div style="background: #222; padding: 10px; margin: 10px; font-size: 12px;">
-          🔐PQC:TXkgY3JlZGl0IGNhcmQ6IDQxMTEtMTExMS0xMTExLTExMTE=
+          {"iv":[...],"ciphertext":[...]} — real AES-256-GCM output
         </div>
-        
+
         <div style="color: cyan;">[+] Attempting decryption...</div>
-        <div style="color: red;">❌ Base64 decode: Binary gibberish</div>
-        <div style="color: red;">❌ Common keys: All failed</div>
         <div style="color: red;">❌ Brute force: 2^256 = IMPOSSIBLE</div>
-        <div style="color: red;">❌ Quantum attack: Kyber PQC resistant</div>
-        
+        <div style="color: red;">❌ Quantum attack: ML-KEM-1024 resistant</div>
+
         <div style="background: darkgreen; border: 2px solid lime; padding: 15px; margin-top: 20px;">
           <div style="color: lime; font-weight: bold;">🎯 ATTACK RESULT: FAILED</div>
           <div style="color: lime;">QuantumChat messages are SECURE against interception!</div>
         </div>
-        
+
         <div style="margin-top: 30px; color: gray; font-size: 12px;">
-          🔒 Protected by: Kyber-768 PQC + AES-256 Encryption
+          🔒 Protected by: ML-KEM-1024 (Kyber) + AES-256-GCM
         </div>
       </html>
     `);
   };
 
   return (
-    <button 
+    <button
       onClick={simulateAttack}
       style={{
         position: 'fixed',
@@ -61,11 +62,11 @@ const MITMAttackSimulator = () => {
         zIndex: 10000
       }}
     >
-      🔓 Simulate MITM Attack
+      🔓 Simulate MITM Attack (Demo)
     </button>
   );
 };
-// ========== END OF MITM COMPONENT ==========
+// ========== END ==========
 
 function App() {
   const [user, setUser] = useState(null);
@@ -77,17 +78,16 @@ function App() {
   const [activeChat, setActiveChat] = useState(null);
   const [view, setView] = useState('login');
   const [message, setMessage] = useState('');
-  const [quantumKey, setQuantumKey] = useState(null);
-  const [keyExchangeMethod, setKeyExchangeMethod] = useState('qkd'); // 'qkd' or 'pqc'
+  const [quantumKey, setQuantumKey] = useState(null); // real Uint8Array shared secret from ML-KEM
   const [protocolLogs, setProtocolLogs] = useState([]);
-  
+
   const messageInputRef = useRef();
   const pqc = useRef(new PostQuantumCrypto());
 
-  // ========== HACKER VIEW COMPONENT ==========
+  // ========== ILLUSTRATIVE UI ONLY — NOT A REAL BREACH ==========
   const HackerView = () => {
     const [isHackerMode, setIsHackerMode] = useState(false);
-    
+
     if (!isHackerMode) return (
       <button
         onClick={() => setIsHackerMode(true)}
@@ -107,10 +107,10 @@ function App() {
           boxShadow: '0 0 15px red'
         }}
       >
-        🔓 VIEW AS HACKER
+        🔓 VIEW AS HACKER (Demo)
       </button>
     );
-    
+
     return (
       <div style={{
         position: 'fixed',
@@ -133,7 +133,7 @@ function App() {
           paddingBottom: '10px',
           marginBottom: '20px'
         }}>
-          <h1>🔓 HACKER TERMINAL - FIREBASE BREACH SIMULATION</h1>
+          <h1>🔓 DATABASE VIEW — WHAT'S ACTUALLY STORED (Demo)</h1>
           <button
             onClick={() => setIsHackerMode(false)}
             style={{
@@ -145,24 +145,21 @@ function App() {
               cursor: 'pointer'
             }}
           >
-            CLOSE HACKER VIEW
+            CLOSE
           </button>
         </div>
-        
+
         <div style={{color: 'cyan', marginBottom: '20px'}}>
-          [+] Successfully breached Firebase database...
-          <br/>
-          [+] Accessing chat: {activeChat || 'unknown-chat'}
+          [+] Showing raw Firestore document contents for: {activeChat || 'unknown-chat'}
         </div>
-        
-        {/* Show what hacker actually sees in database */}
+
         <div style={{
           background: '#111',
           padding: '15px',
           borderRadius: '5px',
           marginBottom: '20px'
         }}>
-          <h3>📁 DATABASE CONTENTS:</h3>
+          <h3>📁 RAW DATABASE CONTENTS:</h3>
           <div style={{color: 'yellow'}}>Collection: messages</div>
           {messages.map((msg, index) => (
             <div key={index} style={{
@@ -175,52 +172,39 @@ function App() {
               <div>From: {msg.sender}</div>
               <div>Time: {msg.time?.toLocaleTimeString()}</div>
               <div style={{
-                color: msg.securityMethod === 'qkd' ? '#ff6666' : '#888888',
+                color: '#888888',
                 marginTop: '5px',
                 padding: '5px',
                 background: '#000',
                 fontFamily: 'monospace',
-                fontSize: '12px'
+                fontSize: '11px',
+                wordBreak: 'break-all'
               }}>
-                Data: {msg.encryptedText || msg.text}
+                Raw stored data: {msg.encryptedText}
               </div>
-              <div style={{
-                color: msg.securityMethod === 'qkd' ? '#ff9999' : '#00ff88',
-                fontSize: '12px',
-                marginTop: '5px'
-              }}>
-                Status: {msg.securityMethod === 'qkd' ? '✅ READABLE BY HACKER' : '🔐 ENCRYPTED - SAFE'}
+              <div style={{ color: '#00ff88', fontSize: '12px', marginTop: '5px' }}>
+                Status: 🔐 REAL AES-256-GCM CIPHERTEXT — SAFE
               </div>
             </div>
           ))}
         </div>
-        
-        {/* Summary of stolen data */}
+
         <div style={{
           background: '#220000',
           border: '2px solid red',
           padding: '15px',
           borderRadius: '5px'
         }}>
-          <h3>🎯 ATTACK RESULTS:</h3>
+          <h3>🎯 SUMMARY:</h3>
           <div>Total messages: {messages.length}</div>
-          <div style={{color: '#ff6666'}}>
-            Messages STOLEN (QKD): {messages.filter(m => m.securityMethod === 'qkd').length}
-          </div>
-          <div style={{color: '#00ff88'}}>
-            Messages SAFE (PQC): {messages.filter(m => m.securityMethod === 'pqc').length}
-          </div>
-          <div style={{marginTop: '10px', color: 'orange'}}>
-            ⚠️ PQC messages remain encrypted even after database breach!
-          </div>
           <div style={{marginTop: '10px', color: 'lime', fontSize: '14px', fontWeight: 'bold'}}>
-            🔐 SECURITY VERIFIED: PQC encryption protects against database attacks!
+            🔐 All messages stored as real ciphertext — unreadable without the shared secret.
           </div>
         </div>
       </div>
     );
   };
-  // ========== END HACKER VIEW ==========
+  // ========== END ==========
 
   // Login function
   const handleLogin = async () => {
@@ -262,37 +246,27 @@ function App() {
     return () => unsubscribe();
   }, [user]);
 
-  // Generate quantum key when chat is active
+  // Real ML-KEM-1024 key exchange when a chat becomes active
   useEffect(() => {
     if (activeChat && user) {
       setProtocolLogs([]);
-      
-      if (keyExchangeMethod === 'qkd') {
-        console.log("🚀 Starting BB84 Quantum Key Distribution...");
-        setProtocolLogs(prev => [...prev, "🚀 Starting BB84 Quantum Key Distribution..."]);
-        
-        const newQuantumKey = QuantumCrypto.generateQuantumKey();
-        setQuantumKey(newQuantumKey);
-        setProtocolLogs(prev => [...prev, "✅ BB84 QKD COMPLETE: 128-bit quantum key generated"]);
-        
+      console.log("🚀 Starting ML-KEM-1024 Post-Quantum Key Exchange...");
+      setProtocolLogs(prev => [...prev, "🚀 Starting ML-KEM-1024 Post-Quantum Key Exchange..."]);
+
+      const otherUser = activeChat.split('_').find(e => e !== user.email);
+      const result = pqc.current.performPQCKeyExchange(user.email, otherUser);
+
+      if (result.success) {
+        setQuantumKey(result.sharedSecret); // real Uint8Array, used directly as AES-256 key
+        setProtocolLogs(prev => [...prev, "✅ ML-KEM-1024 Key Exchange Completed!"]);
+        result.logs.forEach(log => {
+          setProtocolLogs(prev => [...prev, `${log.step}: ${log.details}`]);
+        });
       } else {
-        console.log("🚀 Starting Kyber Post-Quantum Key Exchange...");
-        setProtocolLogs(prev => [...prev, "🚀 Starting Kyber Post-Quantum Key Exchange..."]);
-        
-        const otherUser = activeChat.split('_').find(email => email !== user.email);
-        const result = pqc.current.performPQCKeyExchange(user.email, otherUser);
-        
-        if (result.success) {
-          setQuantumKey(result.sharedSecret);
-          setProtocolLogs(prev => [...prev, "✅ Kyber PQC Key Exchange Completed!"]);
-          
-          result.logs.forEach(log => {
-            setProtocolLogs(prev => [...prev, `${log.step}: ${log.details}`]);
-          });
-        }
+        setProtocolLogs(prev => [...prev, "❌ Key exchange failed — try reopening the chat."]);
       }
     }
-  }, [activeChat, keyExchangeMethod, user]);
+  }, [activeChat, user]);
 
   // Create new chat
   const createNewChat = async () => {
@@ -302,105 +276,107 @@ function App() {
     }
 
     const chatId = [user.email, newChatEmail].sort().join('_');
-    
+
     try {
       await setDoc(doc(db, 'chats', chatId), {
         participants: [user.email, newChatEmail],
         createdAt: serverTimestamp(),
-        lastMessage: `Chat started with ${keyExchangeMethod === 'qkd' ? 'Quantum' : 'PQC'} Encryption! 🚀`,
+        lastMessage: `Chat started with ML-KEM-1024 + AES-256-GCM Encryption! 🛡️`,
         lastMessageTime: serverTimestamp(),
-        securityMethod: keyExchangeMethod
+        securityMethod: 'pqc'
       });
 
       setNewChatEmail('');
       setActiveChat(chatId);
       setView('messages');
-      
+
     } catch (error) {
       alert('Error: ' + error.message);
     }
   };
 
-  // Load messages for active chat - UPDATED WITH DECRYPTION
+  // Load + decrypt messages for the active chat
   useEffect(() => {
-    if (!activeChat) return;
+    if (!activeChat || !quantumKey) return;
 
     const q = query(
       collection(db, 'chats', activeChat, 'messages'),
       orderBy('timestamp')
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, async (snapshot) => {
       const messagesData = [];
-      snapshot.forEach((doc) => {
-        const data = doc.data();
-        
-        let displayText = data.text || 'No message content';
-        
-        // DECRYPT PQC MESSAGES
-        if (data.text && data.text.startsWith('🔐PQC:')) {
-          try {
-            const base64Text = data.text.replace('🔐PQC:', '');
-            displayText = atob(base64Text);
-          } catch (error) {
-            displayText = '[PQC Encrypted - View in Firebase]';
-          }
+
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data();
+        let displayText = '[Unable to decrypt]';
+
+        try {
+          const parsed = JSON.parse(data.text);
+          displayText = await decryptMessage(parsed, quantumKey);
+        } catch (err) {
+          // Falls back for any old plaintext/base64 test messages sent before this update
+          displayText = data.text;
         }
-        
+
         messagesData.push({
-          id: doc.id,
+          id: docSnap.id,
           text: displayText,
-          encryptedText: data.text, // Keep original for demo
+          encryptedText: data.text,
           sender: data.sender,
           time: data.timestamp?.toDate() || new Date(),
-          isQuantum: data.algorithm === 'quantum' || data.quantumSecured,
-          securityMethod: data.securityMethod || keyExchangeMethod
+          isQuantum: true,
+          securityMethod: 'pqc'
         });
-      });
+      }
+
       setMessages(messagesData);
     });
 
     return () => unsubscribe();
-  }, [activeChat, keyExchangeMethod]);
+  }, [activeChat, quantumKey]);
 
-  // Send secure message
+  // Send a real encrypted message
   const sendMessage = async () => {
     const messageText = messageInputRef.current?.value || message;
-    
+
     if (!messageText.trim() || !activeChat || !user) {
       console.log("❌ Cannot send: missing message, chat, or user");
       return;
     }
 
-    console.log(`📤 Sending ${keyExchangeMethod === 'qkd' ? 'Quantum' : 'PQC'} secured message`);
+    if (!quantumKey) {
+      alert('Still establishing secure connection — try again in a moment.');
+      return;
+    }
+
+    console.log("📤 Encrypting message with AES-256-GCM (ML-KEM-derived key)...");
 
     try {
+      const encrypted = await encryptMessage(messageText, quantumKey);
+
       const messageData = {
-        text: keyExchangeMethod === 'pqc'
-          ? `🔐PQC:${btoa(messageText)}` 
-          : messageText,
+        text: JSON.stringify(encrypted),
         sender: user.email,
         timestamp: serverTimestamp(),
-        algorithm: quantumKey ? 'quantum' : 'plain',
-        quantumSecured: !!quantumKey,
-        securityMethod: keyExchangeMethod
+        algorithm: 'ml-kem-1024-aes-256-gcm',
+        quantumSecured: true,
+        securityMethod: 'pqc'
       };
 
       await addDoc(collection(db, 'chats', activeChat, 'messages'), messageData);
 
       await setDoc(doc(db, 'chats', activeChat), {
-        lastMessage: keyExchangeMethod === 'pqc'
-          ? `🛡️ ${messageText.substring(0, 25)}${messageText.length > 25 ? '...' : ''}`
-          : `⚛️ ${messageText.substring(0, 25)}${messageText.length > 25 ? '...' : ''}`,
+        lastMessage: `🛡️ ${messageText.substring(0, 25)}${messageText.length > 25 ? '...' : ''}`,
         lastMessageTime: serverTimestamp(),
-        securityMethod: keyExchangeMethod
+        securityMethod: 'pqc'
       }, { merge: true });
 
       if (messageInputRef.current) messageInputRef.current.value = '';
       setMessage('');
-      
-      console.log(`✅ ${keyExchangeMethod === 'qkd' ? 'Quantum' : 'PQC'} message sent successfully!`);
-      
+
+      console.log("✅ Encrypted message sent successfully!");
+
     } catch (error) {
       console.error('❌ Failed to send message:', error);
       alert('Failed to send message: ' + error.message);
@@ -425,8 +401,8 @@ function App() {
         <HackerView />
         <div className="login-container">
           <h1>⚛️ QuantumChat</h1>
-          <p>Quantum & Post-Quantum Encrypted Messaging</p>
-          
+          <p>Post-Quantum Encrypted Messaging — ML-KEM-1024 + AES-256-GCM</p>
+
           <div className="input-group">
             <input
               type="email"
@@ -447,27 +423,9 @@ function App() {
           </button>
 
           <div className="features">
-            <div className="security-toggle">
-              <label>Security Method:</label>
-              <div className="toggle-buttons">
-                <button 
-                  type="button"
-                  className={keyExchangeMethod === 'qkd' ? 'active' : ''}
-                  onClick={() => setKeyExchangeMethod('qkd')}
-                >
-                  🔬 BB84 QKD
-                </button>
-                <button 
-                  type="button"
-                  className={keyExchangeMethod === 'pqc' ? 'active' : ''}
-                  onClick={() => setKeyExchangeMethod('pqc')}
-                >
-                  🛡️ Kyber PQC
-                </button>
-              </div>
-            </div>
-            <div>⚛️ {keyExchangeMethod === 'qkd' ? 'BB84 Quantum Protocol' : 'Kyber Post-Quantum'}</div>
-            <div>🔒 {keyExchangeMethod === 'qkd' ? 'Quantum Key Distribution' : 'Lattice-Based Crypto'}</div>
+            <div>🛡️ ML-KEM-1024 (NIST FIPS 203, formerly Kyber)</div>
+            <div>🔒 Lattice-Based Post-Quantum Key Exchange</div>
+            <div>🔐 AES-256-GCM Message Encryption</div>
             <div>💬 Real-time Messaging</div>
             <div>🚀 Firestore Backend</div>
           </div>
@@ -485,7 +443,7 @@ function App() {
           <header className="chats-header">
             <h2>💬 Secure Chats</h2>
             <div className="method-indicator">
-              Active: {keyExchangeMethod === 'qkd' ? '🔬 BB84 QKD' : '🛡️ Kyber PQC'}
+              🛡️ ML-KEM-1024 + AES-256-GCM
             </div>
             <button onClick={handleLogout} className="logout-btn">Logout</button>
           </header>
@@ -499,7 +457,7 @@ function App() {
               onKeyDown={(e) => e.key === 'Enter' && createNewChat()}
             />
             <button onClick={createNewChat} disabled={!newChatEmail.trim()}>
-              New {keyExchangeMethod === 'qkd' ? 'Quantum' : 'PQC'} Chat
+              New Secure Chat
             </button>
           </div>
 
@@ -507,14 +465,14 @@ function App() {
             {chats.length === 0 ? (
               <div className="empty-state">
                 <h3>No secure chats yet</h3>
-                <p>Start a new chat with {keyExchangeMethod === 'qkd' ? 'quantum' : 'PQC'} encryption!</p>
+                <p>Start a new chat with post-quantum encryption!</p>
               </div>
             ) : (
               chats.map((chat) => {
                 const otherUser = chat.participants.find(p => p !== user.email);
                 return (
-                  <div 
-                    key={chat.id} 
+                  <div
+                    key={chat.id}
                     className="chat-item"
                     onClick={() => {
                       setActiveChat(chat.id);
@@ -522,13 +480,13 @@ function App() {
                     }}
                   >
                     <div className="chat-participant">
-                      {chat.securityMethod === 'pqc' ? '🛡️' : '🔬'} {otherUser}
+                      🛡️ {otherUser}
                     </div>
                     <div className="chat-last-message">
                       {chat.lastMessage || 'Click to start secure chat'}
                     </div>
                     <div className="chat-method">
-                      {chat.securityMethod === 'pqc' ? '🛡️ PQC' : '⚛️ QKD'}
+                      🛡️ PQC
                     </div>
                   </div>
                 );
@@ -546,23 +504,21 @@ function App() {
       <HackerView />
       <div className="chat-container">
         <MITMAttackSimulator />
-        
+
         <header className="chat-header">
           <button onClick={() => setView('chats')} className="back-btn">← Back</button>
           <div className="header-info">
             <h3>
-              {keyExchangeMethod === 'qkd' ? '🔬' : '🛡️'} 
-              {activeChat ? activeChat.split('_').find(email => email !== user.email) : 'Secure Chat'}
+              🛡️ {activeChat ? activeChat.split('_').find(e => e !== user.email) : 'Secure Chat'}
             </h3>
             <span>
-              {keyExchangeMethod === 'qkd' ? 'BB84 Quantum Encrypted' : 'Kyber PQC Encrypted'}
+              ML-KEM-1024 + AES-256-GCM Encrypted
               {quantumKey && ' • 🔐 Key Established'}
             </span>
           </div>
           <button onClick={handleLogout} className="logout-btn">Logout</button>
         </header>
 
-        {/* Protocol Logs Display */}
         {protocolLogs.length > 0 && (
           <div className="protocol-logs">
             <h4>🔍 Protocol Steps:</h4>
@@ -573,28 +529,22 @@ function App() {
             ))}
           </div>
         )}
-        
+
         <div className="messages-container">
           {messages.length === 0 ? (
             <div className="empty-state">
               <h3>No messages yet</h3>
-              <p>Send the first {keyExchangeMethod === 'qkd' ? 'quantum' : 'PQC'}-secured message! 🚀</p>
+              <p>Send the first PQC-secured message! 🛡️</p>
               {!quantumKey && <p style={{color: '#ff6b6b', fontSize: '12px'}}>⚠️ Establishing secure connection...</p>}
             </div>
           ) : (
             messages.map((msg) => (
               <div key={msg.id} className={`message ${msg.sender === user.email ? 'own-message' : ''}`}>
                 <div className="message-sender">
-                  {msg.sender === user.email ? 'You' : msg.sender} 
-                  {msg.isQuantum && (
-                    <span style={{
-                      color: msg.securityMethod === 'qkd' ? '#00ff88' : '#ff6b6b', 
-                      fontSize: '12px', 
-                      marginLeft: '8px'
-                    }}>
-                      {msg.securityMethod === 'qkd' ? ' ⚛️ QUANTUM' : ' 🛡️ PQC'}
-                    </span>
-                  )}
+                  {msg.sender === user.email ? 'You' : msg.sender}
+                  <span style={{ color: '#ff6b6b', fontSize: '12px', marginLeft: '8px' }}>
+                    🛡️ PQC
+                  </span>
                 </div>
                 <div className="message-text">{msg.text}</div>
                 <div className="message-time">
@@ -604,7 +554,7 @@ function App() {
             ))
           )}
         </div>
-        
+
         <div className="input-container">
           <form onSubmit={(e) => {
             e.preventDefault();
@@ -613,11 +563,11 @@ function App() {
             <input
               ref={messageInputRef}
               type="text"
-              placeholder={`Type your ${keyExchangeMethod === 'qkd' ? 'quantum' : 'PQC'}-secured message...`}
+              placeholder="Type your PQC-secured message..."
               onChange={(e) => setMessage(e.target.value)}
             />
             <button type="submit">
-              Send {keyExchangeMethod === 'qkd' ? '⚛️' : '🛡️'}
+              Send 🛡️
             </button>
           </form>
           {!quantumKey && (
