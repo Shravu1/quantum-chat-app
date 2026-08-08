@@ -1,70 +1,71 @@
-# Getting Started with Create React App
+# 🛡️ QuantumChat
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A real-time messaging app secured with **post-quantum cryptography** — designed to stay secure even against attacks from future quantum computers.
 
-## Available Scripts
+> **Note on terminology:** this project uses *post-quantum* cryptography, not *quantum* cryptography. It runs entirely on classical (normal) hardware — no quantum computer or quantum hardware is involved. "Post-quantum" means the underlying math is believed to resist attacks *from* quantum computers, unlike older algorithms like RSA.
 
-In the project directory, you can run:
+---
 
-### `npm start`
+## How it works
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+QuantumChat uses a **hybrid encryption model** — the same general approach used in real-world systems like Chrome's post-quantum TLS and Signal's PQXDH protocol:
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+1. **Key exchange — ML-KEM-1024**
+   When two users open a chat, they perform a key exchange using **ML-KEM-1024** (the NIST-standardized algorithm, FIPS 203, formerly known as **Kyber**). This is a lattice-based algorithm — its security relies on a math problem that has no known efficient solution even for quantum computers, unlike RSA or ECC, which Shor's algorithm can break.
 
-### `npm test`
+   - A key pair (public + secret key) is generated
+   - The public key is used to *encapsulate* a shared secret, producing a ciphertext
+   - The ciphertext is *decapsulated* using the secret key to recover the same shared secret
+   - Both users now hold an identical secret, without ever transmitting it directly
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+2. **Message encryption — AES-256-GCM**
+   ML-KEM is a *key encapsulation mechanism* — it's designed to securely establish a shared key, not to encrypt arbitrary message text directly. So the shared secret from step 1 becomes the key for **AES-256-GCM**, which handles the actual encryption of every message before it's stored in Firestore.
 
-### `npm run build`
+3. **Storage**
+   Only ciphertext (never plaintext) is written to Firestore. Firestore Security Rules also require authentication (`request.auth != null`) for all reads/writes, so the data is protected at both the application layer (encryption) and the database layer (access control).
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+### Implementation note
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+The ML-KEM-1024 algorithm itself is provided by [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum), an open-source library implementing the NIST spec — the cryptographic primitive isn't hand-rolled from scratch, since implementing lattice-based cryptography correctly and safely from first principles is a genuinely specialized task even for experienced cryptographers. What *is* built here is the key-exchange flow, the message encryption/decryption pipeline, and the integration with Firebase Auth and Firestore.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+---
 
-### `npm run eject`
+## Tech stack
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+- **Frontend:** React.js
+- **Backend / Auth / DB:** Firebase (Authentication + Firestore)
+- **Cryptography:** `@noble/post-quantum` (ML-KEM-1024), Web Crypto API (AES-256-GCM)
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+---
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+## Features
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+- Post-quantum secure key exchange per chat (ML-KEM-1024)
+- Real AES-256-GCM message encryption
+- Firebase Authentication (email/password)
+- Real-time messaging via Firestore listeners
+- Locked-down Firestore rules requiring authentication
 
-## Learn More
+---
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Running locally
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```bash
+git clone https://github.com/Shravu1/quantum-chat-app.git
+cd quantum-chat-app
+npm install
+```
 
-### Code Splitting
+Create a `.env` file in the project root (see `.env.example` for the required variable names) with your own Firebase project credentials, then:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+```bash
+npm start
+```
 
-### Analyzing the Bundle Size
+Open `http://localhost:3000`. Since the app uses the Web Crypto API, it must be served over `http://localhost` or `https://` — it will not work over a plain `http://` non-localhost address.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+---
 
-### Making a Progressive Web App
+## Why this project
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+This started as a way to explore what "quantum-resistant" security actually means in practice, beyond the buzzword — implementing a real NIST-standardized algorithm, understanding why key encapsulation and bulk encryption are separate steps, and seeing what it takes to move from a conceptual prototype to something that actually works end-to-end.
